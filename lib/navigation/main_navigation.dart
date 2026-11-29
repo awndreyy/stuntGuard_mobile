@@ -130,6 +130,7 @@ class _MainNavigationState extends State<MainNavigation> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+        // Beranda
                     _BottomNavItem(
                       label: 'Beranda',
                       icon: Icons.home_outlined,
@@ -137,6 +138,7 @@ class _MainNavigationState extends State<MainNavigation> {
                       active: selected == 0,
                       onTap: () => _selectTab(0),
                     ),
+        // MPASI
                     _BottomNavItem(
                       label: 'MPASI',
                       icon: Icons.ramen_dining_outlined,
@@ -144,6 +146,7 @@ class _MainNavigationState extends State<MainNavigation> {
                       active: selected == 1,
                       onTap: () => _selectTab(1),
                     ),
+        // Kalkulator Gizi
                     Expanded(
                       child: Column(
                         children: [
@@ -208,6 +211,7 @@ class _MainNavigationState extends State<MainNavigation> {
                         ],
                       ),
                     ),
+        // Edukasi
                     _BottomNavItem(
                       label: 'Edukasi',
                       icon: Icons.menu_book_outlined,
@@ -215,6 +219,7 @@ class _MainNavigationState extends State<MainNavigation> {
                       active: selected == 3,
                       onTap: () => _selectTab(3),
                     ),
+        // Profil
                     _BottomNavItem(
                       label: 'Profil',
                       icon: Icons.person_outline_rounded,

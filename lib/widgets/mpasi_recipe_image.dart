@@ -35,6 +35,7 @@ class MpasiRecipeImage extends StatelessWidget {
     if (offlineOnly || url == null || url!.isEmpty) return placeholder;
     return Image.network(
       url!,
+      cacheWidth: 400,
       webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
       fit: BoxFit.cover,
       width: double.infinity,

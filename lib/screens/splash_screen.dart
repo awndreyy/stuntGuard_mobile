@@ -76,8 +76,7 @@ class _SplashScreenState extends State<SplashScreen>
       setState(() {
         _checkingSession = false;
         _sessionError =
-            'Belum dapat terhubung ke server. '
-            'Periksa koneksi dan pastikan server Laravel berjalan.';
+            'Belum dapat terhubung ke server. ';
       });
     }
   }
