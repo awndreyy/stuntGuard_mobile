@@ -9,7 +9,6 @@ import '../models/mpasi.dart';
 import 'auth_service.dart';
 
 /// Menyimpan data resep ke SQLite tanpa mengunduh atau menyimpan foto.
-/// Database terpisah agar riwayat pengukuran mandiri tidak terpengaruh.
 class MpasiFavoriteService {
   static Database? _database;
   static Future<Database>? _opening;

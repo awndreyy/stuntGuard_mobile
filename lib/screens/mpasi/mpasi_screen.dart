@@ -19,6 +19,7 @@ class MpasiScreen extends StatefulWidget {
 
 class _MpasiScreenState extends State<MpasiScreen> {
   final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
 
   int _selectedCategory = 0;
 
@@ -51,8 +52,19 @@ class _MpasiScreenState extends State<MpasiScreen> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _loadRecipes();
     _refreshFavorites();
+  }
+
+  void _onScroll() {
+    if (_showSaved || _loadMoreError != null || !_scrollController.hasClients) {
+      return;
+    }
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 250) {
+      _loadRecipes(loadMore: true);
+    }
   }
 
   Future<void> _refreshFavorites() async {
@@ -239,12 +251,18 @@ class _MpasiScreenState extends State<MpasiScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
     super.dispose();
   }
 
-  Future<void> _openDetail(Mpasi resep) async {
+  Future<void> _openDetail(Mpasi resep, {bool offlineOnly = false}) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => MpasiDetailScreen(resep: resep)),
+      MaterialPageRoute(
+        builder: (_) =>
+            MpasiDetailScreen(resep: resep, offlineOnly: offlineOnly),
+      ),
     );
     if (!mounted) return;
     await _refreshFavorites();
@@ -277,320 +295,313 @@ class _MpasiScreenState extends State<MpasiScreen> {
             await _loadRecipes();
           }
         },
-        child: ListView(
-          key: const PageStorageKey('mpasi-list'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.only(bottom: 120 + bottomInset),
-          children: [
-            const MpasiHeader(),
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 900),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 35),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!_showSaved) ...[
-                        Row(
-                          children: [
-                            Expanded(
-                              child: MpasiSearch(
-                                controller: _searchController,
-                                onChanged: _scheduleSearch,
-                                onSubmitted: () {
-                                  _searchDebounce?.cancel();
-                                  _loadRecipes();
-                                },
-                                onCleared: () {
-                                  _searchDebounce?.cancel();
-                                  _loadRecipes();
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Tooltip(
-                              message: 'Resep tersimpan',
-                              child: Material(
-                                color: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                  side: const BorderSide(
-                                    color: MpasiColors.border,
-                                  ),
-                                ),
-                                child: InkWell(
-                                  onTap: () => _switchTab(true),
-                                  borderRadius: BorderRadius.circular(18),
-                                  child: const SizedBox(
-                                    width: 54,
-                                    height: 54,
-                                    child: Icon(
-                                      Icons.bookmark_rounded,
-                                      color: MpasiColors.primary,
-                                      size: 25,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final maxContentWidth = constraints.maxWidth > 900
+                ? 900.0
+                : constraints.maxWidth;
+            final contentWidth = (maxContentWidth - 40).clamp(0.0, 900.0);
+            final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+            final columns = largeText || contentWidth < 300
+                ? 1
+                : contentWidth >= 700
+                ? 3
+                : 2;
+
+            final activeList = _showSaved ? _savedRecipes : _recipes;
+            final isBusy = _showSaved ? _isLoadingSaved : _isLoading;
+            final activeError = _showSaved ? _savedError : _error;
+            final hasItems =
+                !isBusy && activeError == null && activeList.isNotEmpty;
+            final rowCount = hasItems
+                ? (activeList.length / columns).ceil()
+                : 1;
+            final showFooter = !_showSaved && hasItems;
+
+            return ListView.builder(
+              key: const PageStorageKey('mpasi-list'),
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.only(bottom: 120 + bottomInset),
+              itemCount: 1 + rowCount + (showFooter ? 1 : 0),
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return _buildMpasiTopSection();
+                }
+
+                if (!hasItems) {
+                  return _wrapCentered(_buildMpasiEmptyOrState());
+                }
+
+                if (showFooter && index == 1 + rowCount) {
+                  return _wrapCentered(_buildMpasiFooter());
+                }
+
+                final rowIndex = index - 1;
+                final start = rowIndex * columns;
+                return _wrapCentered(
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var col = 0; col < columns; col++) ...[
+                          if (col > 0) const SizedBox(width: 16),
+                          Expanded(
+                            child: start + col < activeList.length
+                                ? MpasiRecipeCard(
+                                    resep: activeList[start + col],
+                                    offlineOnly: _showSaved,
+                                    isSaved:
+                                        _showSaved ||
+                                        _savedIds.contains(
+                                          activeList[start + col].id,
+                                        ),
+                                    onTap: () => _openDetail(
+                                      activeList[start + col],
+                                      offlineOnly: _showSaved,
                                     ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ] else ...[
-                        Row(
-                          children: [
-                            IconButton(
-                              onPressed: () => _switchTab(false),
-                              tooltip: 'Kembali ke semua resep',
-                              icon: const Icon(Icons.arrow_back_rounded),
-                              color: MpasiColors.primary,
-                              style: IconButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                side: const BorderSide(
-                                  color: MpasiColors.border,
-                                ),
-                                minimumSize: const Size(48, 48),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Text(
-                                'Resep Tersimpan',
-                                style: TextStyle(
-                                  color: MpasiColors.ink,
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 24),
-                      if (!_showSaved) ...[
-                        const Text(
-                          'Kategori Usia Anak',
-                          style: TextStyle(
-                            color: MpasiColors.ink,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        MpasiCategoryFilter(
-                          categories: _categories,
-                          selectedCategory: _selectedCategory,
-                          onSelected: _selectCategory,
-                        ),
-                        const SizedBox(height: 28),
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 12,
-                          runSpacing: 8,
-                          children: [
-                            const Text(
-                              'Pilihan Menu Utama',
-                              style: TextStyle(
-                                color: MpasiColors.ink,
-                                fontSize: 21,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -.5,
-                              ),
-                            ),
-                            Text(
-                              _isLoading ? 'Memuat resep...' : '$_total resep',
-                              style: const TextStyle(
-                                color: MpasiColors.muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        if (_isLoading)
-                          const Padding(
-                            padding: EdgeInsets.all(48),
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                color: MpasiColors.primary,
-                              ),
-                            ),
-                          )
-                        else if (_error != null)
-                          _buildMessage(_error!, retry: true)
-                        else if (_recipes.isEmpty)
-                          _buildMessage(
-                            'Belum ada resep yang sesuai. Coba kata kunci atau kategori usia lainnya.',
-                            retry: false,
-                          )
-                        else
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final largeText =
-                                  MediaQuery.textScalerOf(context).scale(14) >
-                                  21;
-                              final columns =
-                                  largeText || constraints.maxWidth < 300
-                                  ? 1
-                                  : constraints.maxWidth >= 700
-                                  ? 3
-                                  : 2;
-                              final width =
-                                  (constraints.maxWidth - (columns - 1) * 16) /
-                                  columns;
-                              return Wrap(
-                                spacing: 16,
-                                runSpacing: 16,
-                                children: [
-                                  for (final recipe in _recipes)
-                                    SizedBox(
-                                      width: width,
-                                      child: MpasiRecipeCard(
-                                        resep: recipe,
-                                        onTap: () => _openDetail(recipe),
-                                        isSaved: _savedIds.contains(recipe.id),
-                                        onToggleSave:
-                                            _savingIds.contains(recipe.id)
-                                            ? null
-                                            : () => _toggleFavorite(recipe),
-                                      ),
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
-                        if (_loadMoreError != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 16),
-                            child: Text(
-                              _loadMoreError!,
-                              style: const TextStyle(
-                                color: MpasiColors.primary,
-                                fontSize: 13,
-                                height: 1.5,
-                              ),
-                            ),
-                          ),
-                        if (!_isLoading &&
-                            _error == null &&
-                            _nextPage != null) ...[
-                          const SizedBox(height: 28),
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: MpasiColors.primary,
-                              minimumSize: const Size.fromHeight(56),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 16,
-                              ),
-                              side: const BorderSide(color: MpasiColors.border),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            onPressed: _isLoadingMore
-                                ? null
-                                : () => _loadRecipes(loadMore: true),
-                            child: _isLoadingMore
-                                ? const SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: MpasiColors.primary,
-                                    ),
+                                    onToggleSave:
+                                        _savingIds.contains(
+                                          activeList[start + col].id,
+                                        )
+                                        ? null
+                                        : () => _toggleFavorite(
+                                            activeList[start + col],
+                                          ),
                                   )
-                                : Text(
-                                    _loadMoreError != null
-                                        ? 'Coba Muat Lagi'
-                                        : 'Muat Lebih Banyak Resep',
-                                  ),
+                                : const SizedBox.shrink(),
                           ),
                         ],
-                        if (!_isLoading &&
-                            _error == null &&
-                            _recipes.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Text(
-                              'Menampilkan ${_recipes.length} dari $_total resep',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: MpasiColors.muted,
-                                fontSize: 12,
-                                height: 1.5,
-                              ),
-                            ),
-                          ),
-                      ] else ...[
-                        const Text(
-                          'Buka kembali resep favoritmu kapan saja, bahkan tanpa internet.',
-                          style: TextStyle(color: MpasiColors.muted),
-                        ),
-                        const SizedBox(height: 18),
-                        if (_isLoadingSaved)
-                          const Center(child: CircularProgressIndicator())
-                        else if (_savedError != null)
-                          _buildSavedMessage(_savedError!)
-                        else if (_savedRecipes.isEmpty)
-                          _buildSavedMessage(
-                            'Belum ada resep yang disimpan. Yuk, pilih resep favoritmu!',
-                          ),
-                        if (!_isLoadingSaved &&
-                            _savedError == null &&
-                            _savedRecipes.isNotEmpty)
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final largeText =
-                                  MediaQuery.textScalerOf(context).scale(14) >
-                                  21;
-                              final columns =
-                                  largeText || constraints.maxWidth < 300
-                                  ? 1
-                                  : constraints.maxWidth >= 700
-                                  ? 3
-                                  : 2;
-                              final width =
-                                  (constraints.maxWidth - (columns - 1) * 16) /
-                                  columns;
-                              return Wrap(
-                                spacing: 16,
-                                runSpacing: 16,
-                                children: [
-                                  for (final recipe in _savedRecipes)
-                                    SizedBox(
-                                      width: width,
-                                      child: MpasiRecipeCard(
-                                        resep: recipe,
-                                        isSaved: true,
-                                        onTap: () => _openDetail(recipe),
-                                        onToggleSave:
-                                            _savingIds.contains(recipe.id)
-                                            ? null
-                                            : () => _toggleFavorite(recipe),
-                                      ),
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ),
-            ),
-          ],
+                );
+              },
+            );
+          },
         ),
       ),
     );
   }
+
+  Widget _wrapCentered(Widget child) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 900),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: child,
+      ),
+    ),
+  );
+
+  Widget _buildMpasiTopSection() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const MpasiHeader(),
+      _wrapCentered(
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!_showSaved) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: MpasiSearch(
+                        controller: _searchController,
+                        onChanged: _scheduleSearch,
+                        onSubmitted: () {
+                          _searchDebounce?.cancel();
+                          _loadRecipes();
+                        },
+                        onCleared: () {
+                          _searchDebounce?.cancel();
+                          _loadRecipes();
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Tooltip(
+                      message: 'Resep tersimpan',
+                      child: Material(
+                        color: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          side: const BorderSide(color: MpasiColors.border),
+                        ),
+                        child: InkWell(
+                          onTap: () => _switchTab(true),
+                          borderRadius: BorderRadius.circular(18),
+                          child: const SizedBox(
+                            width: 54,
+                            height: 54,
+                            child: Icon(
+                              Icons.bookmark_rounded,
+                              color: MpasiColors.primary,
+                              size: 25,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Kategori Usia Anak',
+                  style: TextStyle(
+                    color: MpasiColors.ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                MpasiCategoryFilter(
+                  categories: _categories,
+                  selectedCategory: _selectedCategory,
+                  onSelected: _selectCategory,
+                ),
+                const SizedBox(height: 28),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    const Text(
+                      'Pilihan Menu Utama',
+                      style: TextStyle(
+                        color: MpasiColors.ink,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.5,
+                      ),
+                    ),
+                    Text(
+                      _isLoading ? 'Memuat resep...' : '$_total resep',
+                      style: const TextStyle(
+                        color: MpasiColors.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ] else ...[
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: () => _switchTab(false),
+                      tooltip: 'Kembali ke semua resep',
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      color: MpasiColors.primary,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(color: MpasiColors.border),
+                        minimumSize: const Size(48, 48),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Resep Tersimpan',
+                        style: TextStyle(
+                          color: MpasiColors.ink,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Buka kembali resep favoritmu kapan saja, bahkan tanpa internet.',
+                  style: TextStyle(color: MpasiColors.muted),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _buildMpasiEmptyOrState() {
+    if (_showSaved) {
+      if (_isLoadingSaved) {
+        return const Padding(
+          padding: EdgeInsets.all(48),
+          child: Center(child: CircularProgressIndicator()),
+        );
+      }
+      if (_savedError != null) return _buildSavedMessage(_savedError!);
+      return _buildSavedMessage(
+        'Belum ada resep yang disimpan. Yuk, pilih resep favoritmu!',
+      );
+    }
+
+    if (_isLoading) {
+      return const Padding(
+        padding: EdgeInsets.all(48),
+        child: Center(
+          child: CircularProgressIndicator(color: MpasiColors.primary),
+        ),
+      );
+    }
+    if (_error != null) return _buildMessage(_error!, retry: true);
+    return _buildMessage(
+      'Belum ada resep yang sesuai. Coba kata kunci atau kategori usia lainnya.',
+      retry: false,
+    );
+  }
+
+  Widget _buildMpasiFooter() => Padding(
+    padding: const EdgeInsets.only(top: 12, bottom: 20),
+    child: Column(
+      children: [
+        if (_isLoadingMore)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: MpasiColors.primary,
+            ),
+          )
+        else if (_loadMoreError != null) ...[
+          Text(
+            _loadMoreError!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: MpasiColors.primary,
+              fontSize: 13,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: MpasiColors.primary,
+              minimumSize: const Size(48, 48),
+            ),
+            onPressed: () => _loadRecipes(loadMore: true),
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Coba Muat Lagi'),
+          ),
+        ],
+        Text(
+          'Menampilkan ${_recipes.length} dari $_total resep',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: MpasiColors.muted,
+            fontSize: 12,
+            height: 1.5,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _buildMessage(String message, {required bool retry}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 12),
