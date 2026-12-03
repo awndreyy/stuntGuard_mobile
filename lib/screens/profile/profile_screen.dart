@@ -4,6 +4,7 @@ import '../profile/manage_children_screen.dart';
 import 'personal_data_screen.dart';
 import 'widgets/profile_header.dart';
 
+//data akun & fungsi log out
 class ProfileScreen extends StatelessWidget {
   final Map<String, dynamic> user;
   final Future<void> Function() onLogout;
@@ -26,6 +27,7 @@ class ProfileScreen extends StatelessWidget {
   static const Color _onSurfaceVariant = Color(0xFF6B5E62);
   static const Color _outlineVariant = Color(0xFFE6DFDC);
 
+// nama & email untuk di tampilkan
   @override
   Widget build(BuildContext context) {
     final fullName = user['name']?.toString().trim().isNotEmpty == true
@@ -34,6 +36,7 @@ class ProfileScreen extends StatelessWidget {
     final firstName = fullName.split(RegExp(r'\s+')).first;
     final email = user['email']?.toString() ?? '-';
 
+// area halaman yg bisa di scroll
     return ColoredBox(
       color: _surface,
       child: Stack(
@@ -49,7 +52,7 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ProfileHeader(
+                ProfileHeader( //header profil
                   title: 'Profil Akun',
                   highlight: '$firstName & Keluarga',
                   description: 'Kelola akun dan data anak dalam satu tempat.',
@@ -205,6 +208,7 @@ class ProfileScreen extends StatelessWidget {
                           onTap: isLoggingOut
                               ? () {}
                               : () {
+                                // Tombol logout
                                   showDialog<bool>(
                                     context: context,
                                     builder: (dialogContext) => AlertDialog(
