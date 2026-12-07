@@ -105,6 +105,13 @@ class MpasiCategoryFilter extends StatelessWidget {
   final int selectedCategory;
   final ValueChanged<int> onSelected;
 
+  static const _categoryColors = [
+    MpasiColors.primary,
+    Color(0xFF0F766E),
+    Color(0xFFB45309),
+    Color(0xFF0369A1),
+  ];
+
   const MpasiCategoryFilter({
     super.key,
     required this.categories,
@@ -114,50 +121,46 @@ class MpasiCategoryFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (var i = 0; i < categories.length; i++)
-          Expanded(
-            child: Padding(
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < categories.length; i++)
+            Padding(
               padding: EdgeInsets.only(
-                right: i == categories.length - 1 ? 0 : 5,
+                right: i == categories.length - 1 ? 0 : 7,
               ),
               child: Semantics(
                 button: true,
                 selected: selectedCategory == i,
                 child: Material(
                   color: selectedCategory == i
-                      ? MpasiColors.primary
+                      ? _categoryColors[i]
                       : Colors.white,
                   shape: StadiumBorder(
                     side: BorderSide(
                       color: selectedCategory == i
-                          ? MpasiColors.primary
+                          ? _categoryColors[i]
                           : MpasiColors.line,
                     ),
                   ),
                   child: InkWell(
                     customBorder: const StadiumBorder(),
                     onTap: () => onSelected(i),
-                    child: SizedBox(
-                      height: 36,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              categories[i],
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: selectedCategory == i
-                                    ? Colors.white
-                                    : MpasiColors.ink,
-                              ),
-                            ),
-                          ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
+                      child: Text(
+                        categories[i],
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: selectedCategory == i
+                              ? Colors.white
+                              : MpasiColors.ink,
                         ),
                       ),
                     ),
@@ -165,8 +168,8 @@ class MpasiCategoryFilter extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
